@@ -25,6 +25,7 @@ declare -A SCENES=(
   [s10_mbb_convergence.py]=MBBConvergence
   [s11_adjoint.py]=Adjoint
   [s12_race.py]=Race
+  [s13_direct.py]=Direct
 )
 FILES=("$@")
 [ ${#FILES[@]} -eq 0 ] && FILES=($(printf "%s\n" "${!SCENES[@]}" | sort))

@@ -34,7 +34,12 @@ TREE_EXISTING = {
 TREE_NEW = [
     ("GRADIENT-BASED METHODS", ["Steepest Descent", "Conjugate gradient", "Quasi-Newton", "BFGS", "Newton"], 55),
     ("COMPARING SOLVER FAMILIES", ["Genetic Algorithms (GA)", "Simplex", "SQP"], 61),
+    # after the EGO animation (priority 2 > 1 of the gifs), followed by the DIRECT gif
+    ("DIRECT (DIVIDING RECTANGLES)", ["DIRECT"], 52, 2),
 ]
+# order of new slides sharing the same anchor: trees 0, gifs 1, unless given here
+GIF_PRIO = {"s13_direct": 3}
+
 
 # ORIGINAL slides to delete (36: duplicate "Some optimization algorithms"
 # slide whose tree boxes are empty)
@@ -59,6 +64,12 @@ PLAN = [
     ("s04_ego", 52, "Animation: Efficient Global Optimization on x sin x",
      "Initial DOE in parallel, Kriging prediction with its 95% band, expected improvement is "
      "large where the prediction is low or the uncertainty high. One new point per iteration."),
+    ("s13_direct", 52, "Animation: DIRECT (dividing rectangles) on the test problem",
+     "DIRECT (Jones 1993, scipy.optimize.direct): the box is trisected along its longest side and "
+     "f is sampled at each centre. Each rectangle is a point (size d, value f); the potentially "
+     "optimal ones lie on the lower-right convex hull: for some Lipschitz constant K they could hold "
+     "the best value. Large d = exploration, low f = exploitation, no K to tune. Deterministic, "
+     "global, no gradients; bounds only (constraints via penalty), best for few variables."),
     ("s05_simplex", 54, "Animation: Nelder-Mead simplex on the test problem",
      "Every move is labelled. Start 1 reaches the global optimum, start 2 converges to the local "
      "minimum: derivative-free but local."),
@@ -127,6 +138,38 @@ def tree_group(src_el, highlight):
     return el
 
 
+def add_direct_box(grp):
+    """Add a "DIRECT" box to the gradient-less column of the tree, below Simplex
+    (copies of the Simplex box, its text and its bracket connector)."""
+    def find(k):
+        return next(el for el in grp if el.find(".//" + qn("p:cNvPr")) is not None
+                    and f";{k};" in el.find(".//" + qn("p:cNvPr")).get("name", ""))
+    box, txt, conn = find(755), find(756), find(705)
+    if any("DIRECT" == norm("".join(t.text or "" for t in el.iter(qn("a:t")))).upper() for el in grp):
+        return
+    dy = 402336                       # same pitch as the other boxes of the column (0.44 in)
+    nid = max(int(c.get("id")) for c in grp.iter(qn("p:cNvPr"))) + 1
+    new = []
+    for el, name in ((box, "DIRECT box"), (txt, "DIRECT text")):
+        e = copy.deepcopy(el)
+        off = e.find(".//" + qn("a:off"))
+        off.set("y", str(int(off.get("y")) + dy))
+        new.append((e, name))
+    c = copy.deepcopy(conn)
+    ext = c.find(".//" + qn("a:ext"))
+    ext.set("cy", str(int(ext.get("cy")) + dy))
+    new.append((c, "DIRECT connector"))
+    ts = [t for t in new[1][0].iter(qn("a:t"))]
+    ts[0].text = "DIRECT"
+    for t in ts[1:]:
+        t.text = ""
+    anchor = txt
+    for e, name in new:
+        nv = e.find(".//" + qn("p:cNvPr"))
+        nv.set("id", str(nid)); nv.set("name", name); nid += 1
+        anchor.addnext(e); anchor = e
+
+
 def put_tree(slide, tree_el):
     tree = slide.shapes._spTree
     for sh in list(slide.shapes):
@@ -166,6 +209,7 @@ def main(src, dst):
     # slides are looked up before anything is inserted (indices shift afterwards)
     src_grp = next(sh for sh in prs.slides[TREE_SRC - 1].shapes if sh.shape_type == 6)._element
     model = prs.slides[56 - 1]          # MMA slide: layout and title position for new tree slides
+    add_direct_box(src_grp)             # also updates the tree of the original slide
     title_src = next(sh for sh in model.shapes
                      if sh.has_text_frame and "Optimality" not in sh.text_frame.text)._element
 
@@ -174,10 +218,10 @@ def main(src, dst):
         put_tree(prs.slides[n - 1], tree_group(src_grp, hl))
 
     # 2) new slides, in plan order: tree slides first, then animations
-    items = [("tree", after, (ttl, hl)) for ttl, hl, after in TREE_NEW]
-    items += [("gif", after, (name, alt, notes)) for name, after, alt, notes in PLAN]
-    items.sort(key=lambda it: (it[1], 0 if it[0] == "tree" else 1))
-    for kind, after, data in items:
+    items = [("tree", t[2], t[3] if len(t) > 3 else 0, (t[0], t[1])) for t in TREE_NEW]
+    items += [("gif", after, GIF_PRIO.get(name, 1), (name, alt, notes)) for name, after, alt, notes in PLAN]
+    items.sort(key=lambda it: (it[1], it[2]))
+    for kind, after, _, data in items:
         if kind == "tree":
             ttl, hl = data
             slide = prs.slides.add_slide(model.slide_layout)

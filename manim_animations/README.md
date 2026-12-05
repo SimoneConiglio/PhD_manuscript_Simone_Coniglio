@@ -16,6 +16,7 @@ Rendered files:
 | 02 | `s02_fsd.py` | `FSD` | 47 | Fully Stressed Design. Isostatic 2-bar truss converges in 1 iteration; hyperstatic 3-bar truss with 2 load cases converges to a fully stressed design that is ~6 % heavier than the true optimum |
 | 03 | `s03_genetic.py` | `GeneticAlgorithm` | 49–50 | First generation step by step (fitness, selection, recombination, mutation, elitism), then fast evolution with best-objective history and evaluation counter |
 | 04 | `s04_ego.py` | `EGO` | 52 | EGO on `x sin x`: initial DOE, Kriging mean + 95 % band, expected improvement, sequential infill. Replaces the 6-panel static figure |
+| 13 | `s13_direct.py` | `Direct` | new slide after the EGO animation (52) | DIRECT (dividing rectangles, `scipy.optimize.direct`) on the common problem: trisection of the box, (size, value) diagram with the potentially optimal rectangles on the lower-right convex hull, sampling concentrating on both basins |
 | 05 | `s05_simplex.py` | `Simplex` | 54–55 | Nelder–Mead: every move labelled (reflection, expansion, contraction, shrink). Start 1 reaches the global optimum, start 2 gets stuck in the local minimum |
 | 06a | `s06a_mma_asymptotes.py` | `MMAAsymptotes` | 57–60 | 1-D MMA on `sin(10x)`: asymptotes L/U, move limits, convex approximation, its minimum → next iterate; γ = 1.2 (relax) vs γ = 0.7 (tighten) |
 | 06b | `s06b_mma_constraint.py` | `MMAConstraint` | 59 | MMA approximation of the ellipse constraint as Δ = U−x = x−L grows: conservative for small Δ, tends to the (non-conservative) linearisation for large Δ |
@@ -29,7 +30,8 @@ Rendered files:
 
 All numbers in the animations are computed, not hand-drawn. They come from a
 compact SIMP/OC solver (88-line style), a 3-bar truss FE model, a small
-Kriging model, a Nelder–Mead implementation that logs each operation, and a
+Kriging model, a Nelder–Mead implementation that logs each operation, a DIRECT
+implementation (`direct_alg.py`, checked against scipy) and a
 1-D MMA with the asymptote update rules of slide 60.
 
 ## Re-rendering
@@ -60,9 +62,10 @@ deck with one extra full-slide GIF slide per animation, inserted right after
 the slide it illustrates (speaker notes added to each new slide). The
 algorithm tree of the "Some optimization algorithms" slide is also shown
 before each algorithm with the next one highlighted in gold: it replaces the
-bullet list on the FSD, GA, EGO, Simplex and MMA divider slides, and two new
-tree slides introduce the gradient-based methods (before 06c) and the solver
-comparison (before 12). Rebuild it after re-rendering with:
+bullet list on the FSD, GA, EGO, Simplex and MMA divider slides, and new
+tree slides introduce DIRECT (before 13), the gradient-based methods (before
+06c) and the solver comparison (before 12). A "DIRECT" box is added to the
+gradient-less column of the tree, below Simplex. Rebuild it after re-rendering with:
 
 ```bash
 python insert_into_deck.py Structural_and_Topology_Optimizationv2.pptx deck/Structural_and_Topology_Optimizationv3_animated.pptx
