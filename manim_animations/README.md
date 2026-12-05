@@ -52,3 +52,14 @@ cost estimate. The shared test problem, colours and the SIMP solver are in
 * GIFs loop forever and start when the slide is shown. MP4s can be paused
   while you talk (set *Start: Automatically* in PowerPoint's *Playback* tab).
 * Each animation holds its final frame for about 3 s before it loops.
+
+## Animated deck
+
+`deck/Structural_and_Topology_Optimizationv3_animated.pptx` is the original
+deck with one extra full-slide GIF slide per animation, inserted right after
+the slide it illustrates (original slides untouched, speaker notes added to
+each new slide). Rebuild it after re-rendering with:
+
+```bash
+python insert_into_deck.py Structural_and_Topology_Optimizationv2.pptx deck/Structural_and_Topology_Optimizationv3_animated.pptx
+```
