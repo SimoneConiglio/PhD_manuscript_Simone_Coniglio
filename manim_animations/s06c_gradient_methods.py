@@ -79,7 +79,7 @@ class GradientMethods(Scene):
         methods = [
             ("Steepest descent", RED, path_sd(), "order 1"),
             ("Conjugate gradient", ORANGE, path_scipy("CG"), "order 1"),
-            ("BFGS (quasi-Newton)", CYAN, path_scipy("BFGS"), "order 1 + history"),
+            ("BFGS", CYAN, path_scipy("BFGS"), "quasi-Newton"),
             ("Newton", "#FFFFFF", path_newton(), "order 2"),
         ]
         rows = VGroup()
