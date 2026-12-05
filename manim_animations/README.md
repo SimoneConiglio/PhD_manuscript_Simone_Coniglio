@@ -57,8 +57,12 @@ cost estimate. The shared test problem, colours and the SIMP solver are in
 
 `deck/Structural_and_Topology_Optimizationv3_animated.pptx` is the original
 deck with one extra full-slide GIF slide per animation, inserted right after
-the slide it illustrates (original slides untouched, speaker notes added to
-each new slide). Rebuild it after re-rendering with:
+the slide it illustrates (speaker notes added to each new slide). The
+algorithm tree of the "Some optimization algorithms" slide is also shown
+before each algorithm with the next one highlighted in gold: it replaces the
+bullet list on the FSD, GA, EGO, Simplex and MMA divider slides, and two new
+tree slides introduce the gradient-based methods (before 06c) and the solver
+comparison (before 12). Rebuild it after re-rendering with:
 
 ```bash
 python insert_into_deck.py Structural_and_Topology_Optimizationv2.pptx deck/Structural_and_Topology_Optimizationv3_animated.pptx

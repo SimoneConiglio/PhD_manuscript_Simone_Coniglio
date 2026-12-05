@@ -98,10 +98,10 @@ class GradientMethods(Scene):
         self.play(FadeIn(rows), FadeIn(hdr), *[FadeIn(c) for c in counters])
 
         K = 45
+        # one new segment per iteration: points already passed never move
         trails = []
         for name, col, P, _ in methods:
-            t = VMobject(color=col, stroke_width=3.5 if col != "#FFFFFF" else 3)
-            t.set_points_as_corners([ax.c2p(*X0), ax.c2p(*X0)])
+            t = VGroup()
             trails.append(t)
             self.add(t)
         heads = [Dot(ax.c2p(*X0), radius=0.06, color=col) for _, col, _, _ in methods]
@@ -110,12 +110,13 @@ class GradientMethods(Scene):
             anims = []
             for i, (name, col, P, _) in enumerate(methods):
                 kk = min(k, len(P) - 1)
-                pts = [ax.c2p(*p) for p in P[:kk + 1]]
-                if len(pts) < 2:
-                    pts = pts * 2
-                new = VMobject(color=col, stroke_width=trails[i].get_stroke_width()).set_points_as_corners(pts)
-                anims.append(Transform(trails[i], new))
-                anims.append(heads[i].animate.move_to(pts[-1]))
+                if k <= len(P) - 1:
+                    a, b = ax.c2p(*P[k - 1]), ax.c2p(*P[k])
+                    if np.linalg.norm(b - a) > 1e-6:
+                        seg = Line(a, b, color=col, stroke_width=3.5 if col != "#FFFFFF" else 3)
+                        trails[i].add(seg)
+                        anims.append(Create(seg))
+                    anims.append(heads[i].animate.move_to(b))
                 txt = f"{kk}" if kk < len(P) - 1 else f"{len(P) - 1} ✓"
                 anims.append(Transform(counters[i], label(txt, 22, col).move_to(counters[i], aligned_edge=LEFT)))
             self.play(*anims, run_time=0.45 if k > 6 else 0.8, rate_func=linear)

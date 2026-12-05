@@ -5,15 +5,37 @@ illustrates; the original slides are left untouched.
 
 usage: python insert_into_deck.py input.pptx output.pptx
 """
+import copy
+import re
 import sys
 from pathlib import Path
 
 from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.oxml.ns import qn
 
 HERE = Path(__file__).parent
 GIF = HERE / "output" / "gif"
 
 # (gif name, insert after ORIGINAL slide number, alt text, speaker notes)
+# Algorithm-tree slides: the tree of slide TREE_SRC is put on every
+# "next algorithm" slide with the algorithm(s) introduced next highlighted.
+TREE_SRC = 35
+GOLD = RGBColor(0xCF, 0xAB, 0x55)
+# existing per-algorithm slides: their bullet list is replaced by the tree
+TREE_EXISTING = {
+    46: ["FSD"],
+    48: ["Genetic Algorithms (GA)"],
+    51: ["Efficient Global Optimization"],
+    53: ["Simplex"],
+    56: ["MMA"],
+}
+# new tree slides: (title, highlighted boxes, insert after ORIGINAL slide)
+TREE_NEW = [
+    ("GRADIENT-BASED METHODS", ["Steepest Descent", "Conjugate gradient", "Quasi-Newton", "BFGS", "Newton"], 55),
+    ("COMPARING SOLVER FAMILIES", ["Genetic Algorithms (GA)", "Simplex", "SQP"], 61),
+]
+
 PLAN = [
     ("s07_kkt", 30, "Animation: KKT conditions on the slide-30 problem",
      "A point slides along the active constraint g2 = 0. While the level line of o still cuts the "
@@ -36,7 +58,7 @@ PLAN = [
     ("s05_simplex", 54, "Animation: Nelder-Mead simplex on the test problem",
      "Every move is labelled. Start 1 reaches the global optimum, start 2 converges to the local "
      "minimum: derivative-free but local."),
-    ("s06c_gradient_methods", 56, "Animation: gradient-based methods on the Rosenbrock valley",
+    ("s06c_gradient_methods", 55, "Animation: gradient-based methods on the Rosenbrock valley",
      "Steepest descent zig-zags (see zoom) and needs thousands of iterations; CG and BFGS use "
      "gradient history; Newton uses curvature. Approximation-based methods (SQP, MMA) exploit "
      "the same idea."),
@@ -65,28 +87,112 @@ PLAN = [
 ]
 
 
+def norm(t):
+    return re.sub(r"\s+", " ", t).strip().lower()
+
+
+def tree_group(src_el, highlight):
+    """Deep copy of the algorithm tree with the given boxes highlighted."""
+    el = copy.deepcopy(src_el)
+    for c in el.iter(qn("p:cNvPr")):                                # unique ids
+        c.set("id", str(20000 + int(c.get("id"))))
+    targets = {norm(h) for h in highlight}
+    found = set()
+    for sp in el.iter(qn("p:sp")):
+        txt = norm("".join(t.text or "" for t in sp.iter(qn("a:t"))))
+        if txt not in targets:
+            continue
+        found.add(txt)
+        spPr = sp.find(qn("p:spPr"))
+        nofill = spPr.find(qn("a:noFill"))
+        fill = spPr.makeelement(qn("a:solidFill"), {})
+        clr = fill.makeelement(qn("a:srgbClr"), {"val": str(GOLD)})
+        fill.append(clr)
+        if nofill is not None:
+            nofill.addprevious(fill)
+            spPr.remove(nofill)
+        else:
+            geom = spPr.find(qn("a:prstGeom"))
+            geom.addnext(fill)
+        for r in sp.iter(qn("a:rPr")):
+            r.set("b", "1")
+            r.set("sz", "1000")
+    missing = targets - found
+    if missing:
+        raise ValueError(f"tree boxes not found: {missing}")
+    return el
+
+
+def put_tree(slide, tree_el):
+    tree = slide.shapes._spTree
+    for sh in list(slide.shapes):
+        if sh.has_text_frame and "Optimality Criteria" in sh.text_frame.text:
+            tree.remove(sh._element)
+    tree.append(tree_el)
+
+
+def set_title(shape, text):
+    paras = shape.text_frame.paragraphs
+    p = paras[0]._p
+    runs = p.findall(qn("a:r"))
+    for extra in runs[1:] + p.findall(qn("a:br")):
+        p.remove(extra)
+    runs[0].find(qn("a:t")).text = text
+    for q in paras[1:]:
+        q._p.getparent().remove(q._p)
+
+
+def place(sld_ids, original, new_id, after):
+    sld_ids.remove(new_id)
+    anchor = original[after - 1]
+    # insert after the anchor and after anything already placed behind it
+    idx = list(sld_ids).index(anchor) + 1
+    while idx < len(sld_ids) and sld_ids[idx] not in original:
+        idx += 1
+    sld_ids.insert(idx, new_id)
+
+
 def main(src, dst):
     prs = Presentation(src)
     W, H = prs.slide_width, prs.slide_height
     blank = next(l for l in prs.slide_layouts if l.name == "BLANK")
     sld_ids = prs.slides._sldIdLst
     original = list(sld_ids)            # sldId elements in original order
-    for name, after, alt, notes in PLAN:
-        slide = prs.slides.add_slide(blank)
-        for ph in list(slide.placeholders):
-            ph._element.getparent().remove(ph._element)
-        pic = slide.shapes.add_picture(str(GIF / f"{name}.gif"), 0, 0, width=W, height=H)
-        pic.name = f"Animation {name}"
-        pic._element.nvPicPr.cNvPr.set("descr", alt)
-        slide.notes_slide.notes_text_frame.text = notes
-        new_id = sld_ids[-1]
-        sld_ids.remove(new_id)
-        anchor = original[after - 1]
-        # insert after the anchor and after any animation already placed behind it
-        idx = list(sld_ids).index(anchor) + 1
-        while idx < len(sld_ids) and sld_ids[idx] not in original:
-            idx += 1
-        sld_ids.insert(idx, new_id)
+
+    # slides are looked up before anything is inserted (indices shift afterwards)
+    src_grp = next(sh for sh in prs.slides[TREE_SRC - 1].shapes if sh.shape_type == 6)._element
+    model = prs.slides[56 - 1]          # MMA slide: layout and title position for new tree slides
+    title_src = next(sh for sh in model.shapes
+                     if sh.has_text_frame and "Optimality" not in sh.text_frame.text)._element
+
+    # 1) algorithm trees on the existing "next algorithm" slides
+    for n, hl in TREE_EXISTING.items():
+        put_tree(prs.slides[n - 1], tree_group(src_grp, hl))
+
+    # 2) new slides, in plan order: tree slides first, then animations
+    items = [("tree", after, (ttl, hl)) for ttl, hl, after in TREE_NEW]
+    items += [("gif", after, (name, alt, notes)) for name, after, alt, notes in PLAN]
+    items.sort(key=lambda it: (it[1], 0 if it[0] == "tree" else 1))
+    for kind, after, data in items:
+        if kind == "tree":
+            ttl, hl = data
+            slide = prs.slides.add_slide(model.slide_layout)
+            for ph in list(slide.placeholders):
+                ph._element.getparent().remove(ph._element)
+            el = copy.deepcopy(title_src)
+            slide.shapes._spTree.append(el)
+            set_title(slide.shapes[-1], ttl)
+            put_tree(slide, tree_group(src_grp, hl))
+        else:
+            name, alt, notes = data
+            slide = prs.slides.add_slide(blank)
+            for ph in list(slide.placeholders):
+                ph._element.getparent().remove(ph._element)
+            pic = slide.shapes.add_picture(str(GIF / f"{name}.gif"), 0, 0, width=W, height=H)
+            pic.name = f"Animation {name}"
+            pic._element.nvPicPr.cNvPr.set("descr", alt)
+            slide.notes_slide.notes_text_frame.text = notes
+        place(sld_ids, original, sld_ids[-1], after)
     prs.save(dst)
 
 

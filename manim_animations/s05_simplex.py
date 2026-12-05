@@ -49,8 +49,8 @@ class Simplex(Scene):
             log, xbest, fbest = nelder_mead(penalized, start, n_it=60)
             T = tri(log[0]["simplex"], color)
             self.play(Create(T), run_time=0.8)
-            trail = VMobject(color=trail_color, stroke_width=2.5)
-            trail.set_points_as_corners([ax.c2p(*log[0]["simplex"][0])] * 2)
+            # trail of best points: a new segment per iteration, earlier ones never move
+            trail = VGroup()
             self.add(trail)
             pts = [ax.c2p(*log[0]["simplex"][0])]
             for k, st in enumerate(log):
@@ -59,7 +59,9 @@ class Simplex(Scene):
                 cnt = [Transform(it_t, label(f"iteration {k + 1}", 24).move_to(it_t, aligned_edge=LEFT)),
                        Transform(ev_t, label(f"function evaluations: {st['nfev']}", 24).move_to(ev_t, aligned_edge=LEFT))]
                 pts.append(ax.c2p(*st["new"][0]))
-                new_trail = VMobject(color=trail_color, stroke_width=2.5).set_points_as_corners(pts)
+                seg = Line(pts[-2], pts[-1], color=trail_color, stroke_width=2.5)
+                trail.add(seg)
+                grow = [Create(seg)] if np.linalg.norm(pts[-1] - pts[-2]) > 1e-6 else []
                 if k < n_slow:
                     w = ax.c2p(*st["simplex"][-1])
                     c = Dot(ax.c2p(*st["centroid"]), radius=0.04, color=WHITE)
@@ -68,10 +70,10 @@ class Simplex(Scene):
                     self.play(*op_anims, FadeIn(c), Create(ln), run_time=0.6)
                     self.play(FadeIn(trial, scale=2), run_time=0.4)
                     self.play(Transform(T, tri(st["new"], color)), FadeOut(ln), FadeOut(c), FadeOut(trial),
-                              Transform(trail, new_trail), *cnt, run_time=0.8)
+                              *grow, *cnt, run_time=0.8)
                 else:
                     self.play(*op_anims, Transform(T, tri(st["new"], color)),
-                              Transform(trail, new_trail), *cnt, run_time=0.28, rate_func=linear)
+                              *grow, *cnt, run_time=0.28, rate_func=linear)
             return T, trail, log, xbest
 
         sub = label("start 1", 24, CYAN).next_to(ttl, DOWN, buff=0.15, aligned_edge=LEFT)
