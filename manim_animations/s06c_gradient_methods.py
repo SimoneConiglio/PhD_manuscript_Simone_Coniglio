@@ -92,7 +92,7 @@ class GradientMethods(Scene):
         rows.arrange(DOWN, aligned_edge=LEFT, buff=0.32)
         rows.next_to(plot, RIGHT, buff=0.6).align_to(plot, UP).shift(DOWN * 0.3)
         for r, (name, col, P, order) in zip(rows, methods):
-            c = label("0", 22, col).move_to(np.array([6.3, r.get_y(), 0]))
+            c = label("0", 22, col).move_to(np.array([6.0, r.get_y(), 0]))
             counters.append(c)
         hdr = label("iterations", 20, GREY).next_to(counters[0], UP, buff=0.25)
         self.play(FadeIn(rows), FadeIn(hdr), *[FadeIn(c) for c in counters])
