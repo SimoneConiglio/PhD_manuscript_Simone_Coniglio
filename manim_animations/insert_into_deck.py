@@ -36,6 +36,10 @@ TREE_NEW = [
     ("COMPARING SOLVER FAMILIES", ["Genetic Algorithms (GA)", "Simplex", "SQP"], 61),
 ]
 
+# ORIGINAL slides to delete (36: duplicate "Some optimization algorithms"
+# slide whose tree boxes are empty)
+REMOVE = [36]
+
 PLAN = [
     ("s07_kkt", 30, "Animation: KKT conditions on the slide-30 problem",
      "A point slides along the active constraint g2 = 0. While the level line of o still cuts the "
@@ -193,6 +197,12 @@ def main(src, dst):
             pic._element.nvPicPr.cNvPr.set("descr", alt)
             slide.notes_slide.notes_text_frame.text = notes
         place(sld_ids, original, sld_ids[-1], after)
+
+    # 3) delete slides (after everything is placed: anchors use original numbers)
+    for n in REMOVE:
+        sid = original[n - 1]
+        prs.part.drop_rel(sid.get(qn("r:id")))
+        sld_ids.remove(sid)
     prs.save(dst)
 
 
