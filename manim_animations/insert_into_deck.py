@@ -12,7 +12,9 @@ from pathlib import Path
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
+from pptx.enum.dml import MSO_THEME_COLOR
 from pptx.oxml.ns import qn
+from pptx.util import Emu, Pt
 
 HERE = Path(__file__).parent
 GIF = HERE / "output" / "gif"
@@ -170,6 +172,80 @@ def add_direct_box(grp):
         anchor.addnext(e); anchor = e
 
 
+STATIC = HERE / "output" / "static"
+# static (no animation) slides: (builder name, insert after ORIGINAL slide, priority)
+INTRO = [("direct_intro", 52, 2.5)]       # after the DIRECT tree slide, before the DIRECT gif
+INTRO_NOTES = {
+    "direct_intro":
+        "DIRECT = DIviding RECTangles (Jones, Perttunen, Stuckman 1993). Only bound constraints: the "
+        "box is mapped to the unit hypercube. If o were Lipschitz with a known K, the centre value minus "
+        "K times the half diagonal would bound o on each rectangle (Shubert/Piyavskii). K is unknown, so "
+        "DIRECT divides every rectangle that would be the most promising for SOME K: these are the "
+        "lower-right convex hull of the (d, o) points. Small K favours low values (local search), large "
+        "K favours big rectangles (global search). The epsilon condition avoids wasting evaluations on "
+        "tiny improvements. Division: sample c +/- delta e_i along the longest sides, split first along "
+        "the direction with the best w_i so the best values end up in the largest pieces. "
+        "scipy.optimize.direct uses the locally biased variant DIRECT-L by default.",
+}
+
+
+def _text(slide, x, y, w, h, runs, size=16):
+    """Text box in the deck style (Century Gothic, light text).  runs: list of (text, bold, color)."""
+    tb = slide.shapes.add_textbox(Emu(int(x * 914400)), Emu(int(y * 914400)),
+                                  Emu(int(w * 914400)), Emu(int(h * 914400)))
+    tf = tb.text_frame
+    tf.word_wrap = True
+    p = tf.paragraphs[0]
+    for txt, bold, col in runs:
+        r = p.add_run()
+        r.text = txt
+        r.font.size = Pt(size)
+        r.font.bold = bold
+        r.font.name = "Century Gothic"
+        if col is None:
+            r.font.color.theme_color = MSO_THEME_COLOR.LIGHT_1
+        else:
+            r.font.color.rgb = col
+    return tb
+
+
+def _pic(slide, name, x, y, scale=1.0, width=None):
+    from PIL import Image
+    path = STATIC / f"{name}.png"
+    w, h = Image.open(path).size
+    win = width if width is not None else w / 300 * scale
+    return slide.shapes.add_picture(str(path), Emu(int(x * 914400)), Emu(int(y * 914400)),
+                                    width=Emu(int(win * 914400)))
+
+
+def build_direct_intro(slide):
+    L, R = 0.75, 7.25
+    num = lambda n: (f"{n}  ", True, GOLD)
+    _text(slide, L, 1.45, 6.2, 0.4, [num(1), ("Bound constraints only, mapped to the unit hypercube", False, None)])
+    _pic(slide, "direct_problem", L + 0.1, 1.9, width=5.6)
+    _text(slide, L, 2.75, 6.2, 0.7, [num(2), ("Rectangle Rᵢ: centre cᵢ, half diagonal dᵢ. If o is Lipschitz "
+                                          "(constant K) it is bounded from below on Rᵢ:", False, None)])
+    _pic(slide, "direct_bound", L + 0.1, 3.5)
+    _text(slide, L, 4.4, 6.2, 0.7, [num(3), ("K is unknown → Rⱼ is ", False, None),
+                                   ("potentially optimal", True, GOLD),
+                                   (" if it is the most promising for SOME K̃:", False, None)])
+    _pic(slide, "direct_po", L + 0.1, 5.15)
+    _text(slide, L, 6.05, 6.2, 0.9, [("small K̃ → low o (exploit),  large K̃ → large d (explore): "
+                                     "both at every iteration, no parameter to tune", False, None)], size=14)
+    _text(slide, R, 1.45, 5.6, 0.7, [num(4), ("Divide them: sample along the longest sides, "
+                                          "split first along the best direction wᵢ", False, None)])
+    _pic(slide, "direct_divide", R + 0.1, 2.2)
+    _pic(slide, "direct_schematic", R + 0.1, 3.2, width=5.4)
+    _text(slide, R, 5.75, 5.6, 0.4, [num(5), ("Repeat until the evaluation budget is spent", False, None)])
+    code = _text(slide, R, 6.3, 5.8, 0.4, [("scipy.optimize.direct(fun, bounds)",
+                                           False, RGBColor(0x7F, 0xD8, 0xF0))], size=13)
+    for r in code.text_frame.paragraphs[0].runs:
+        r.font.name = "Courier New"
+
+
+BUILDERS = {"direct_intro": build_direct_intro}
+
+
 def put_tree(slide, tree_el):
     tree = slide.shapes._spTree
     for sh in list(slide.shapes):
@@ -209,6 +285,8 @@ def main(src, dst):
     # slides are looked up before anything is inserted (indices shift afterwards)
     src_grp = next(sh for sh in prs.slides[TREE_SRC - 1].shapes if sh.shape_type == 6)._element
     model = prs.slides[56 - 1]          # MMA slide: layout and title position for new tree slides
+    content = prs.slides[57 - 1]        # MMA equation slide: layout and title for static slides
+    content_title = next(sh for sh in content.shapes if sh.is_placeholder)._element
     add_direct_box(src_grp)             # also updates the tree of the original slide
     title_src = next(sh for sh in model.shapes
                      if sh.has_text_frame and "Optimality" not in sh.text_frame.text)._element
@@ -220,6 +298,7 @@ def main(src, dst):
     # 2) new slides, in plan order: tree slides first, then animations
     items = [("tree", t[2], t[3] if len(t) > 3 else 0, (t[0], t[1])) for t in TREE_NEW]
     items += [("gif", after, GIF_PRIO.get(name, 1), (name, alt, notes)) for name, after, alt, notes in PLAN]
+    items += [("static", after, prio, (name,)) for name, after, prio in INTRO]
     items.sort(key=lambda it: (it[1], it[2]))
     for kind, after, _, data in items:
         if kind == "tree":
@@ -231,6 +310,18 @@ def main(src, dst):
             slide.shapes._spTree.append(el)
             set_title(slide.shapes[-1], ttl)
             put_tree(slide, tree_group(src_grp, hl))
+        elif kind == "static":
+            name, = data
+            slide = prs.slides.add_slide(content.slide_layout)
+            for ph in list(slide.placeholders):
+                ph._element.getparent().remove(ph._element)
+            el = copy.deepcopy(content_title)
+            slide.shapes._spTree.append(el)
+            t = slide.shapes[-1]
+            set_title(t, "DIRECT (DIVIDING RECTANGLES)")
+            t.top, t.height = Emu(int(0.45 * 914400)), Emu(int(0.9 * 914400))
+            BUILDERS[name](slide)
+            slide.notes_slide.notes_text_frame.text = INTRO_NOTES[name]
         else:
             name, alt, notes = data
             slide = prs.slides.add_slide(blank)

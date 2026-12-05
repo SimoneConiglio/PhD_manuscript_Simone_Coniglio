@@ -64,9 +64,14 @@ algorithm tree of the "Some optimization algorithms" slide is also shown
 before each algorithm with the next one highlighted in gold: it replaces the
 bullet list on the FSD, GA, EGO, Simplex and MMA divider slides, and new
 tree slides introduce DIRECT (before 13), the gradient-based methods (before
-06c) and the solver comparison (before 12). A "DIRECT" box is added to the
+06c) and the solver comparison (before 12). DIRECT also gets a static
+slide with the equations (bounds/normalisation, Lipschitz lower bound,
+potentially optimal rectangles, division rule) between its tree slide and
+its animation; its pictures are made by `make_direct_intro.py` into
+`output/static/`. A "DIRECT" box is added to the
 gradient-less column of the tree, below Simplex. Rebuild it after re-rendering with:
 
 ```bash
+python make_direct_intro.py          # equation pictures of the DIRECT slide
 python insert_into_deck.py Structural_and_Topology_Optimizationv2.pptx deck/Structural_and_Topology_Optimizationv3_animated.pptx
 ```
