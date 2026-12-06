@@ -22,20 +22,13 @@ plt.rcParams.update({"text.usetex": True, "font.family": "serif",
                      "text.latex.preamble": r"\usepackage{amsmath,amssymb}"})
 
 EQS = {
-    "problem": r"$\displaystyle \min_{\{x\}}\; o(\{x\}) \quad \text{s.t.}\quad \{l_b\}\le\{x\}\le\{u_b\}"
-               r"\qquad \bar{x}_i=\frac{x_i-l_{b,i}}{u_{b,i}-l_{b,i}}\in[0,1]$",
-    "bound": r"$\displaystyle \begin{aligned}&|o(\{x\})-o(\{c_i\})|\le K\,\|\{x\}-\{c_i\}\|\\[2pt]"
-             r"&\Longrightarrow\quad o(\{x\})\ \ge\ o(\{c_i\})-K\,d_i\qquad \forall \{x\}\in R_i\end{aligned}$",
-    "po": r"$\displaystyle \exists\,\tilde K>0:\quad\begin{cases}"
-          r"o(\{c_j\})-\tilde K\,d_j\ \le\ o(\{c_i\})-\tilde K\,d_i & \forall\, i\\[4pt]"
-          r"o(\{c_j\})-\tilde K\,d_j\ \le\ o_{\min}-\varepsilon\,|o_{\min}| &"
-          r"\end{cases}$",
-    "divide": r"$\displaystyle \begin{aligned}&\{c\}\pm\delta\,\{e_i\},\qquad \delta=\tfrac{1}{3}\,\max_k s_k\\[2pt]"
-              r"&w_i=\min\big(o(\{c\}+\delta\{e_i\}),\,o(\{c\}-\delta\{e_i\})\big)\end{aligned}$",
+    # light version of the slide: two one-line equations, details in the speaker notes
+    "lb": r"$\displaystyle o(\{x\})\ \ge\ o(\{c_i\})-K\,d_i\qquad \forall\{x\}\in R_i$",
+    "po": r"$\displaystyle o(\{c_j\})-\tilde K\,d_j\ \le\ o(\{c_i\})-\tilde K\,d_i\qquad \forall\, i$",
 }
 
 
-def eq_png(name, tex, size=15):
+def eq_png(name, tex, size=20):
     fig = plt.figure(figsize=(0.01, 0.01))
     fig.text(0, 0, tex, fontsize=size)
     fig.savefig(OUT / f"direct_{name}.png", dpi=DPI, bbox_inches="tight", pad_inches=0.08,
@@ -44,7 +37,7 @@ def eq_png(name, tex, size=15):
 
 
 def schematic():
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(5.6, 2.45), gridspec_kw={"width_ratios": [1, 1.25]})
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(5.8, 2.8), gridspec_kw={"width_ratios": [1, 1.25]})
     fig.patch.set_facecolor("white")
     # (a) one division of the unit square
     for x0 in (0, 1 / 3, 2 / 3):
@@ -57,9 +50,9 @@ def schematic():
     a1.plot([0.5, 0.5], [1 / 6, 5 / 6], "o", color="#1f6fd1", ms=5, mfc="white")
     a1.annotate("", xy=(5 / 6, 0.08), xytext=(0.5, 0.08), arrowprops=dict(arrowstyle="<->", lw=0.9))
     a1.text(2 / 3, 0.11, r"$\delta$", ha="center", fontsize=11)
-    a1.text(0.53, 0.56, r"$\{c\}$", fontsize=10)
+    a1.text(0.53, 0.56, r"$\{c\}$", fontsize=11)
     a1.set_xlim(-0.02, 1.02); a1.set_ylim(-0.02, 1.02); a1.set_aspect("equal"); a1.axis("off")
-    a1.set_title(r"1 rectangle $\rightarrow$ 3 (then 3 again)", fontsize=9)
+    a1.set_title(r"1 rectangle $\rightarrow$ 3 (then 3 again)", fontsize=11)
     # (b) (d, f) diagram after a few iterations of the real run
     log, _, _ = direct(penalized, [XR[0], YR[0]], [XR[1], YR[1]], n_iter=6)
     e = log[5]
@@ -74,9 +67,9 @@ def schematic():
     xx = np.array([0, d.max() * 1.05])
     a2.plot(xx, f[j] + K * (xx - d[j]), "k--", lw=0.8)
     a2.text(xx[1], f[j] + K * (xx[1] - d[j]), r"slope $\tilde K$", fontsize=9, ha="right", va="bottom")
-    a2.set_xlabel(r"half diagonal $d_i$", fontsize=10)
-    a2.set_ylabel(r"$o(\{c_i\})$", fontsize=10)
-    a2.set_title(r"potentially optimal = lower-right hull", fontsize=9)
+    a2.set_xlabel(r"half diagonal $d_i$", fontsize=11)
+    a2.set_ylabel(r"$o(\{c_i\})$", fontsize=11)
+    a2.set_title(r"potentially optimal = lower-right hull", fontsize=11)
     a2.tick_params(labelsize=8)
     a2.set_xlim(0, d.max() * 1.05)
     for s in ("top", "right"):

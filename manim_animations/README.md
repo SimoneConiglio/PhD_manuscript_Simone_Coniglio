@@ -69,7 +69,13 @@ slide with the equations (bounds/normalisation, Lipschitz lower bound,
 potentially optimal rectangles, division rule) between its tree slide and
 its animation; its pictures are made by `make_direct_intro.py` into
 `output/static/`. A "DIRECT" box is added to the
-gradient-less column of the tree, below Simplex. Rebuild it after re-rendering with:
+gradient-less column of the tree, below Simplex. The deck is also lightened (81 slides shown instead of 90): the pros/cons
+slides of GA, EGO, Simplex and MMA and the "Practical aspects" slide are
+condensed to 4–6 short bullets; "Some definitions" is rebuilt as a short
+native-text slide; slides made redundant by the animations or by another
+slide (original 25, 37, 42, 44, 49, 54, 58, 59, 60, 80) are moved, hidden, to a
+"BACKUP" section at the end of the deck. The lists are `BACKUP` and `BULLETS`
+in `insert_into_deck.py`. Rebuild it after re-rendering with:
 
 ```bash
 python make_direct_intro.py          # equation pictures of the DIRECT slide

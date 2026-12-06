@@ -13,6 +13,7 @@ from pathlib import Path
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.dml import MSO_THEME_COLOR
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Pt
 
@@ -174,7 +175,8 @@ def add_direct_box(grp):
 
 STATIC = HERE / "output" / "static"
 # static (no animation) slides: (builder name, insert after ORIGINAL slide, priority)
-INTRO = [("direct_intro", 52, 2.5)]       # after the DIRECT tree slide, before the DIRECT gif
+INTRO = [("direct_intro", 52, 2.5),       # after the DIRECT tree slide, before the DIRECT gif
+         ("definitions", 25, 0)]          # replaces original 25 (moved to the backup)
 INTRO_NOTES = {
     "direct_intro":
         "DIRECT = DIviding RECTangles (Jones, Perttunen, Stuckman 1993). Only bound constraints: the "
@@ -185,7 +187,14 @@ INTRO_NOTES = {
         "K favours big rectangles (global search). The epsilon condition avoids wasting evaluations on "
         "tiny improvements. Division: sample c +/- delta e_i along the longest sides, split first along "
         "the direction with the best w_i so the best values end up in the largest pieces. "
-        "scipy.optimize.direct uses the locally biased variant DIRECT-L by default.",
+        "scipy.optimize.direct uses the locally biased variant DIRECT-L by default. "
+        "Rectangle j is potentially optimal if some K~ > 0 gives o(c_j) - K~ d_j <= o(c_i) - K~ d_i for "
+        "all i AND o(c_j) - K~ d_j <= o_min - eps |o_min| (eps = 1e-4 in scipy).",
+    "definitions":
+        "Design variables x: what the optimizer changes. Design parameters p: operating conditions "
+        "(loads, boundary conditions applied to the model). Design constants: physical quantities that "
+        "cannot change, e.g. gravity. Objective o(x, p): to minimize or maximize. Bounds x_min <= x <= x_max "
+        "for each continuous design variable. (Original slide with the full definitions in the backup.)",
 }
 
 
@@ -219,31 +228,165 @@ def _pic(slide, name, x, y, scale=1.0, width=None):
 
 
 def build_direct_intro(slide):
-    L, R = 0.75, 7.25
+    """Light version: three ideas, two one-line equations, one schematic."""
+    L = 0.75
     num = lambda n: (f"{n}  ", True, GOLD)
-    _text(slide, L, 1.45, 6.2, 0.4, [num(1), ("Bound constraints only, mapped to the unit hypercube", False, None)])
-    _pic(slide, "direct_problem", L + 0.1, 1.9, width=5.6)
-    _text(slide, L, 2.75, 6.2, 0.7, [num(2), ("Rectangle Rᵢ: centre cᵢ, half diagonal dᵢ. If o is Lipschitz "
-                                          "(constant K) it is bounded from below on Rᵢ:", False, None)])
-    _pic(slide, "direct_bound", L + 0.1, 3.5)
-    _text(slide, L, 4.4, 6.2, 0.7, [num(3), ("K is unknown → Rⱼ is ", False, None),
-                                   ("potentially optimal", True, GOLD),
-                                   (" if it is the most promising for SOME K̃:", False, None)])
-    _pic(slide, "direct_po", L + 0.1, 5.15)
-    _text(slide, L, 6.05, 6.2, 0.9, [("small K̃ → low o (exploit),  large K̃ → large d (explore): "
-                                     "both at every iteration, no parameter to tune", False, None)], size=14)
-    _text(slide, R, 1.45, 5.6, 0.7, [num(4), ("Divide them: sample along the longest sides, "
-                                          "split first along the best direction wᵢ", False, None)])
-    _pic(slide, "direct_divide", R + 0.1, 2.2)
-    _pic(slide, "direct_schematic", R + 0.1, 3.2, width=5.4)
-    _text(slide, R, 5.75, 5.6, 0.4, [num(5), ("Repeat until the evaluation budget is spent", False, None)])
-    code = _text(slide, R, 6.3, 5.8, 0.4, [("scipy.optimize.direct(fun, bounds)",
-                                           False, RGBColor(0x7F, 0xD8, 0xF0))], size=13)
+    _text(slide, L, 1.5, 6.2, 0.8, [num(1), ("If o is K-Lipschitz, each rectangle Rᵢ (centre cᵢ, "
+                                         "half diagonal dᵢ) has a lower bound:", False, None)], size=20)
+    _pic(slide, "direct_lb", L + 0.15, 2.55, width=5.4)
+    _text(slide, L, 3.3, 6.2, 0.8, [num(2), ("K is unknown → divide every rectangle that is the best "
+                                         "for ", False, None), ("SOME", True, GOLD), (" K̃:", False, None)],
+          size=20)
+    _pic(slide, "direct_po", L + 0.15, 4.35, width=5.4)
+    _text(slide, L, 5.15, 6.2, 0.8, [num(3), ("Small K̃ → low o (exploit),  large K̃ → large d "
+                                          "(explore): both at once, nothing to tune", False, None)], size=20)
+    _pic(slide, "direct_schematic", 7.1, 1.7, width=5.9)
+    code = _text(slide, 7.1, 4.8, 5.9, 0.4, [("scipy.optimize.direct(fun, bounds)",
+                                             False, RGBColor(0x7F, 0xD8, 0xF0))], size=18)
     for r in code.text_frame.paragraphs[0].runs:
         r.font.name = "Courier New"
 
 
-BUILDERS = {"direct_intro": build_direct_intro}
+DEFINITIONS = [
+    ("Design variables  {x}", "what the optimizer changes (sizes, shape, material…)"),
+    ("Design parameters  {p}", "operating conditions: loads, boundary conditions"),
+    ("Design constants", "fixed physics, e.g. gravity g"),
+    ("Objective  o({x}, {p})", "the quantity to minimize (or maximize)"),
+    ("Bounds  xᵢ,min ≤ xᵢ ≤ xᵢ,max", "allowed range of each continuous variable"),
+]
+
+
+def build_definitions(slide):
+    y = 1.75
+    for term, meaning in DEFINITIONS:
+        _text(slide, 0.9, y, 4.6, 0.5, [(term, True, GOLD)], size=22)
+        _text(slide, 5.6, y, 7.2, 0.5, [(meaning, False, None)], size=22)
+        y += 0.95
+
+
+BUILDERS = {"direct_intro": build_direct_intro, "definitions": build_definitions}
+TITLES = {"direct_intro": "DIRECT (DIVIDING RECTANGLES)", "definitions": "SOME DEFINITIONS"}
+
+# ---------------------------------------------------------------- lighter deck
+# ORIGINAL slides moved to a hidden "BACKUP" section at the end of the deck
+BACKUP = [25,   # definitions (picture of text): replaced by a lighter native slide
+          37, 44,           # "feeling lost" photos (the last one, 62, is kept)
+          42,               # structural optimization diagram, contained in 43
+          49,               # GA process text: shown step by step by the GA animation
+          54,               # simplex sketch: shown by the simplex animation (flowchart moved to 55)
+          58, 59,           # static MMA figures, replaced by the MMA animations
+          60,               # MMA asymptote update formulas (very dense)
+          80]               # reference list of "more recent approaches" (diagram of 81 kept)
+G, Y, R_ = RGBColor(0x92, 0xD0, 0x50), RGBColor(0xFF, 0xFF, 0x00), RGBColor(0xFF, 0x00, 0x00)
+# ORIGINAL slide -> condensed bullet list (text, colour) and font size
+BULLETS = {
+    33: ([("Design variables: choose them with sensitivity studies / DOE", None),
+          ("Formulation: equivalent formulations can give different results", None),
+          ("Solver: no universal solver, every problem needs some tuning", None),
+          ("Budget: CPU time, parallelism, surrogates → global optimum rarely reached", None),
+          ("Simulation accuracy must be consistent with the optimization", None),
+          ("Coupling codes and disciplines (MDO, robust, multi-criteria) needs skills and experts", None)], 22),
+    50: ([("Global search, no derivatives", G),
+          ("Parallel population, multi-objective", G),
+          ("Continuous, discrete and categorical variables", G),
+          ("Stochastic, depends on the encoding", Y),
+          ("Many evaluations, poor with many variables", R_)], 20),
+    52: ([("Global and deterministic, no derivatives", G),
+          ("Few evaluations: suited to expensive simulations", G),
+          ("Continuous variables, parallel start then sequential", Y),
+          ("Depends on the surrogate hyperparameters", R_),
+          ("Few variables only: the surrogate grows with the points", R_)], 22),
+    55: ([("Deterministic, no derivatives", G),
+          ("Simple: n+1 points, reflection / expansion / contraction / shrink", G),
+          ("Local only: depends on the starting simplex", R_),
+          ("Slow, poor with many variables", R_)], 22),
+    61: ([("Huge problems (up to 10⁹ variables) and many constraints", G),
+          ("Conservative convex approximations: stable iterations", G),
+          ("Needs gradients, continuous variables only", R_),
+          ("Asymptote tuning: can oscillate or be slow", R_)], 22),
+}
+
+
+def set_bullets(shape, items, size):
+    """Replace the paragraphs of a text box, keeping the format of its first paragraph."""
+    txBody = shape.text_frame._txBody
+    paras = txBody.findall(qn("a:p"))
+    tpl = next(p for p in paras if "".join(t.text or "" for t in p.iter(qn("a:t"))).strip())
+    for p in paras:
+        txBody.remove(p)
+    for txt, col in items:
+        p = copy.deepcopy(tpl)
+        pPr = p.find(qn("a:pPr"))
+        if pPr is not None:
+            pPr.set("lvl", "0")
+            for k in ("marL", "indent"):
+                pPr.attrib.pop(k, None)
+        runs = p.findall(qn("a:r"))
+        for r in runs[1:]:
+            p.remove(r)
+        for br in p.findall(qn("a:br")):
+            p.remove(br)
+        r = runs[0]
+        r.find(qn("a:t")).text = txt
+        rPr = r.find(qn("a:rPr"))
+        if rPr is None:
+            rPr = r.makeelement(qn("a:rPr"), {}); r.insert(0, rPr)
+        rPr.set("sz", str(size * 100))
+        rPr.attrib.pop("b", None)
+        if col is not None:
+            for f in rPr.findall(qn("a:solidFill")):
+                rPr.remove(f)
+            fill = rPr.makeelement(qn("a:solidFill"), {})
+            fill.append(fill.makeelement(qn("a:srgbClr"), {"val": str(col)}))
+            rPr.insert(0, fill)
+        sp = p.find(qn("a:pPr"))
+        if sp is not None:
+            for tag in ("a:spcBef", "a:spcAft"):
+                e = sp.find(qn(tag))
+                if e is not None:
+                    sp.remove(e)
+            bef = sp.makeelement(qn("a:spcBef"), {})
+            bef.append(bef.makeelement(qn("a:spcPts"), {"val": "900"}))
+            sp.insert(0, bef) if sp.find(qn("a:lnSpc")) is None else sp.find(qn("a:lnSpc")).addnext(bef)
+        txBody.append(p)
+
+
+def lighten(orig):
+    """orig: ORIGINAL slide number -> slide.  Condense the pros/cons slides."""
+    E = 914400
+    for n, (items, size) in BULLETS.items():
+        s = orig[n]
+        box = max((sh for sh in s.shapes if sh.has_text_frame and not sh.is_placeholder
+                   and len(sh.text_frame.paragraphs) > 3), key=lambda sh: len(sh.text_frame.text))
+        set_bullets(box, items, size)
+    # EGO: the 6-panel figure is replaced by the animation that follows
+    ego = orig[52]
+    for sh in list(ego.shapes):
+        if sh.shape_type == 13:
+            sh._element.getparent().remove(sh._element)
+    box = next(sh for sh in ego.shapes if sh.has_text_frame and not sh.is_placeholder)
+    box.left, box.top, box.width = Emu(int(0.6 * E)), Emu(int(2.5 * E)), Emu(int(11.5 * E))
+    # simplex: pros/cons on the left, flowchart (from the sketch slide 54) on the right
+    sx = orig[55]
+    box = next(sh for sh in sx.shapes if sh.has_text_frame and not sh.is_placeholder)
+    box.left, box.top, box.width = Emu(int(0.6 * E)), Emu(int(2.0 * E)), Emu(int(7.6 * E))
+    flow = next(sh for sh in orig[54].shapes if sh.shape_type == 13 and sh.width < 4 * E)
+    el = copy.deepcopy(flow._element)
+    sx.shapes._spTree.append(el)
+    pic = sx.shapes[-1]
+    rid = flow._element.blipFill.blip.rEmbed
+    img_part = orig[54].part.related_part(rid)
+    pic._element.blipFill.blip.rEmbed = sx.part.relate_to(img_part, RT.IMAGE)
+    pic.height = Emu(int(5.6 * E)); pic.width = Emu(int(flow.width * 5.6 * E / flow.height))
+    pic.left, pic.top = Emu(int(12.9 * E) - pic.width), Emu(int(1.3 * E))
+    # practical aspects: below the title
+    pa = orig[33]
+    box = next(sh for sh in pa.shapes if sh.has_text_frame and not sh.is_placeholder)
+    box.top = Emu(int(1.9 * E))
+    # MMA pros/cons: a bit lower than the title
+    mma = orig[61]
+    box = next(sh for sh in mma.shapes if sh.has_text_frame and not sh.is_placeholder)
+    box.top = Emu(int(2.3 * E))
 
 
 def put_tree(slide, tree_el):
@@ -281,6 +424,7 @@ def main(src, dst):
     blank = next(l for l in prs.slide_layouts if l.name == "BLANK")
     sld_ids = prs.slides._sldIdLst
     original = list(sld_ids)            # sldId elements in original order
+    orig = {i + 1: s for i, s in enumerate(prs.slides)}
 
     # slides are looked up before anything is inserted (indices shift afterwards)
     src_grp = next(sh for sh in prs.slides[TREE_SRC - 1].shapes if sh.shape_type == 6)._element
@@ -294,6 +438,8 @@ def main(src, dst):
     # 1) algorithm trees on the existing "next algorithm" slides
     for n, hl in TREE_EXISTING.items():
         put_tree(prs.slides[n - 1], tree_group(src_grp, hl))
+
+    lighten(orig)
 
     # 2) new slides, in plan order: tree slides first, then animations
     items = [("tree", t[2], t[3] if len(t) > 3 else 0, (t[0], t[1])) for t in TREE_NEW]
@@ -318,7 +464,7 @@ def main(src, dst):
             el = copy.deepcopy(content_title)
             slide.shapes._spTree.append(el)
             t = slide.shapes[-1]
-            set_title(t, "DIRECT (DIVIDING RECTANGLES)")
+            set_title(t, TITLES[name])
             t.top, t.height = Emu(int(0.45 * 914400)), Emu(int(0.9 * 914400))
             BUILDERS[name](slide)
             slide.notes_slide.notes_text_frame.text = INTRO_NOTES[name]
@@ -333,7 +479,19 @@ def main(src, dst):
             slide.notes_slide.notes_text_frame.text = notes
         place(sld_ids, original, sld_ids[-1], after)
 
-    # 3) delete slides (after everything is placed: anchors use original numbers)
+    # 3) backup: hidden slides at the end, after a hidden "BACKUP" divider
+    slide = prs.slides.add_slide(model.slide_layout)
+    for ph in list(slide.placeholders):
+        ph._element.getparent().remove(ph._element)
+    slide.shapes._spTree.append(copy.deepcopy(title_src))
+    set_title(slide.shapes[-1], "BACKUP")
+    slide._element.set("show", "0")
+    for n in BACKUP:
+        sid = original[n - 1]
+        sld_ids.remove(sid)
+        sld_ids.append(sid)
+        orig[n]._element.set("show", "0")
+    # 4) delete slides (after everything is placed: anchors use original numbers)
     for n in REMOVE:
         sid = original[n - 1]
         prs.part.drop_rel(sid.get(qn("r:id")))
