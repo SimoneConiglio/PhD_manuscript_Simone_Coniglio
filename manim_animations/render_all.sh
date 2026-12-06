@@ -26,6 +26,9 @@ declare -A SCENES=(
   [s11_adjoint.py]=Adjoint
   [s12_race.py]=Race
   [s13_direct.py]=Direct
+  [s14_density.py]=Density
+  [s15_level_set.py]=LevelSet
+  [s16_feature_based.py]=FeatureBased
 )
 FILES=("$@")
 [ ${#FILES[@]} -eq 0 ] && FILES=($(printf "%s\n" "${!SCENES[@]}" | sort))

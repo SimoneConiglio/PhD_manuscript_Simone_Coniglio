@@ -90,6 +90,11 @@ PLAN = [
     ("s12_race", 61, "Animation: GA versus Nelder-Mead versus SLSQP",
      "Same problem, synchronised on function evaluations. Local methods need tens of evaluations "
      "but depend on the start; the GA needs hundreds but finds the global optimum."),
+    ("s14_density", 69, "Animation: density-based topology optimisation, the concept",
+     "The domain is meshed and every element carries a density x_e between 0 (void) and 1 (solid): "
+     "the design is an image. SIMP interpolates the stiffness, E = Emin + x^p (E0 - Emin), so grey is "
+     "inefficient. For compliance the adjoint is free (self-adjoint), so the sensitivity of every "
+     "element costs nothing; OC or MMA updates all the densities at once. Real MBB run, 80 iterations."),
     ("s08_simp", 70, "Animation: SIMP penalisation and density histograms",
      "With p = 1 intermediate density is as efficient as solid material, so the design is grey. "
      "With p = 3 half the mass gives only 12% of the stiffness: the optimizer goes to 0/1."),
@@ -102,6 +107,19 @@ PLAN = [
     ("s11_adjoint", 76, "Animation: direct versus adjoint sensitivity cost",
      "Direct method: one extra solve per design variable; adjoint: one per response; compliance "
      "is self-adjoint and needs none. With 10^6 variables: 116 days versus seconds."),
+    ("s15_level_set", 79, "Animation: level-set topology optimisation, the concept",
+     "The structure is the region where phi > 0, its boundary the zero level set. Moving the surface "
+     "moves the boundary: holes merge or vanish with no remeshing. The boundary moves with the normal "
+     "velocity V (Hamilton-Jacobi equation); for compliance V = strain energy density - lambda, lambda "
+     "set by the volume constraint. MBB run from a perforated domain (Allaire, Jouve, Toader 2004 "
+     "style, ersatz material). Without a topological derivative no hole is created, so the initial "
+     "holes matter."),
+    ("s16_feature_based", 81, "Animation: feature-based (moving bars) topology optimisation, the concept",
+     "Each bar has 5 variables (end points and width). It is projected on the fixed FE mesh: the "
+     "element density is a smooth Heaviside of the distance to the bar axis, bars are combined by a "
+     "union. The sensitivities are the SIMP ones times d rho / d bar variables. MBB with 20 bars = "
+     "100 variables, optimised with MMA: bars move, rotate, grow, and useless bars shrink to zero "
+     "width (geometry projection, Norato 2015; MMC, Zhang and Guo 2016)."),
 ]
 
 

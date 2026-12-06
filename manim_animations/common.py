@@ -246,6 +246,8 @@ def simp_mbb(nelx=90, nely=30, volfrac=0.5, schedule=None, rmin=2.0,
             dv = np.ones_like(x)
             dc = H.T @ (dc * dxp)
             dv = H.T @ (dv * dxp)
+            if record:
+                hist.setdefault("sens", []).append((-dc).reshape(nelx, nely).T.copy())
             l1, l2 = 0.0, 1e9
             while (l2 - l1) / (l1 + l2 + 1e-30) > 1e-4:
                 lm = 0.5 * (l1 + l2)
