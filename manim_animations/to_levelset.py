@@ -125,4 +125,4 @@ if __name__ == "__main__":
     for a, k in zip(ax[:4], [0, 10, 40, -1]):
         a.imshow(h["rho"][k], cmap="gray_r"); a.contour(h["phi"][k], [0], colors="r"); a.set_title(str(k))
     ax[4].semilogy(h["c"])
-    plt.tight_layout(); plt.savefig("/tmp/claude-0/s/590471599641/scratchpad/ls.png", dpi=80)
+    plt.tight_layout(); plt.savefig("levelset_check.png", dpi=80)

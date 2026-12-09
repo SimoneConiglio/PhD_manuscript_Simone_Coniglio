@@ -102,4 +102,4 @@ if __name__ == "__main__":
             a.plot([b[0], b[2]], [b[1], b[3]], "r-", lw=0.8)
         a.set_title(str(k))
     ax[4].semilogy(hh["c"])
-    plt.tight_layout(); plt.savefig("/tmp/claude-0/s/590471599641/scratchpad/ft.png", dpi=80)
+    plt.tight_layout(); plt.savefig("features_check.png", dpi=80)
