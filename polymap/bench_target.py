@@ -9,6 +9,7 @@ from polymap import normalize_rows
 from problems import hock_schittkowski, random_problems
 from bench import hit_and_run
 from lazylift import PreLift, LazyLift
+from lift_sqp import LiftSQP
 NSTART = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 10
 TARGET = 1e-6
 rng = np.random.default_rng(1)
@@ -27,11 +28,11 @@ class Recorder:
 
 
 print(f"{NSTART} starts, medians of evaluations until a feasible point within {TARGET:g} of f*  (inf = never)")
-print(f"{'problem':10s} {'SLSQP calls':>12s} {'SLSQP f':>8s} {'LazyLift':>9s} {'PreLift':>8s}")
+print(f"{'problem':10s} {'SLSQP calls':>12s} {'SLSQP f':>8s} {'LazyLift':>9s} {'PreLift':>8s} {'LiftSQP':>8s}")
 for P in probs:
     A, b = normalize_rows(P["A"], P["b"]); fs = P["fstar"]
     R = Recorder(P, A, b)
-    res = {"s_calls": [], "s_f": [], "lazy": [], "pre": []}
+    res = {"s_calls": [], "s_f": [], "lazy": [], "pre": [], "sqp": []}
     for x0 in hit_and_run(A, b, NSTART, rng):
         R.reset()
         def fun(x):
@@ -42,7 +43,7 @@ for P in probs:
                  method="SLSQP", options=dict(ftol=1e-14, maxiter=3000))
         res["s_calls"].append(np.inf if R.hit_calls is None else R.hit_calls)
         res["s_f"].append(np.inf if R.hit_f is None else R.hit_f)
-        for key, cls in [("lazy", LazyLift), ("pre", PreLift)]:
+        for key, cls in [("lazy", LazyLift), ("pre", PreLift), ("sqp", LiftSQP)]:
             solver = cls(P["f"], A, b); R.reset()
             vg = solver.vg
             def vg_rec(x, vg=vg):
@@ -51,4 +52,4 @@ for P in probs:
             solver.solve(x0)
             res[key].append(np.inf if R.hit_calls is None else R.hit_calls)
     med = {k: np.median(v) for k, v in res.items()}
-    print(f"{P['name']:10s} {med['s_calls']:12.0f} {med['s_f']:8.0f} {med['lazy']:9.0f} {med['pre']:8.0f}", flush=True)
+    print(f"{P['name']:10s} {med['s_calls']:12.0f} {med['s_f']:8.0f} {med['lazy']:9.0f} {med['pre']:8.0f} {med['sqp']:8.0f}", flush=True)

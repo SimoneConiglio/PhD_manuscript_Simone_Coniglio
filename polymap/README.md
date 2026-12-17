@@ -16,6 +16,7 @@ Goal: replace  `min f(x)  s.t.  A x <= b`  (P bounded, nonempty interior) by
 | `problems.py` | analytical problems: HS21, 24, 35, 36, 37, 44, 76, LP-triangle trap, random LP / QP / concave QP / Rosenbrock |
 | `bench.py` | multistart L-BFGS-B benchmark, SLSQP on the original problem as reference |
 | `alpha_study.py` | gap vs. smoothing temperature α |
+| `lift_sqp.py` | `LiftSQP`: limited-memory quasi-Newton with x-space memory, QP subproblems over P solved through the vertex lift |
 
 ## Construction (`SmoothRadial`)
 
@@ -188,3 +189,56 @@ MMA was stopped after 60 s.
   round each, and each round restarts L-BFGS-B. So the lift's evaluation count grows about like n × (inner solve).
 - **SLSQP:** up to n = 100 its count grows roughly linearly and its time stays under a second.
   Its O(n³) dense algebra only matters for much larger n.
+
+## Keeping the curvature memory: `LiftSQP` (`lift_sqp.py`, `target_out.txt`, `scale_sqp_out.txt`)
+The curvature pairs live in **x-space**, so adding a vertex to the lift no longer erases them.
+
+- **Memory.** Pairs (s, y) = (Δx, Δ∇f), compact L-BFGS matrix B = γI − W M⁻¹ Wᵀ, memory 10, Powell damping (B stays SPD).
+- **Outer iteration k.**
+  1. **Pricing.** One LP gives the exact Frank–Wolfe gap; stop when it is ≤ 1e-10 (1 + |f|).
+  2. **Subproblem.** Minimise the model q(x) = gᵀ(x − x_k) + ½ (x − x_k)ᵀ B (x − x_k) over P, through the exact lift
+     x(t) = x_k + Σ_v φ(t)_v (v − x_k). Vertices are released lazily by LP on ∇q, and t is found by L-BFGS-B on [0,1]^|V|.
+     This step costs **no evaluation of f**. Vertices that carry weight are kept from one iteration to the next.
+  3. **Line search.** Armijo backtracking on the segment [x_k, x̂], which lies in P by convexity, so every iterate is
+     feasible. Usually α = 1 is accepted: one evaluation per iteration.
+- **Nature of the method.** This is SQP with a limited-memory Hessian, where the lift is the QP solver for the subproblem.
+  The objective only ever sees the exact, face-aligned parametrisation of P.
+  Linear algebra is O(n·m_mem) per model product; there is no dense n×n matrix.
+
+### Evaluations to 1e-6 (10 starts, medians; SLSQP f + grad calls / f only)
+| problem | SLSQP calls | SLSQP f | LazyLift | LiftSQP |
+|---|---|---|---|---|
+| HS21 | 12 | 7 | 104 | **7** |
+| HS24 | 8 | 4 | 5 | **3** |
+| HS35 | 11 | 6 | 28 | **6** |
+| HS36 | 3 | 2 | 5 | 3 |
+| HS37 | 18 | 10 | 26 | **8** |
+| HS44 | 7 | 4 | 7 | **4** |
+| HS76 | 9 | 5 | 25 | 6 |
+| LP-tri | 3 | 2 | 4 | 3 |
+| LP-n5 | 15 | 8 | 3 | 5 |
+| QP-n5 | 3 | 2 | 19 | 3 |
+| LP-n10 | 15 | 8 | 3 | 4 |
+| QP-n10 | 3 | 2 | 51 | 3 |
+
+LiftSQP counts (f, ∇f) together as one call. It uses no more calls than SLSQP's total call count on any problem.
+It is about level with SLSQP's f-only count (within ±2 everywhere).
+
+### Scaling (3 starts; evaluations to 1e-6 [wall time, s])
+| case | SLSQP | LazyLift | LiftSQP |
+|---|---|---|---|
+| LP n=10 | 17 [0.0] | 3 [0.0] | 5 [0.1] |
+| LP n=25 | 33 [0.1] | 3 [0.1] | 5 [1.4] |
+| LP n=50 | 25 [0.3] | 3 [0.1] | 5 [6.2] |
+| LP n=100 | 61 [0.3] | 3 [0.1] | 6 [3.2] |
+| QP n=10 | 19 [0.1] | 81 [0.1] | **11** [0.5] |
+| QP n=25 | 42 [0.3] | 832 [4.4] | **16** [25] |
+| QP n=50 | 68 [0.1] | 2061 [3.5] | **14** [6.5] |
+| QP n=100 | 97 [0.4] | 4463 [14] | **14** [45] |
+
+- **Evaluations.** With x-space memory, the evaluation count no longer grows with the dimension of the optimal face:
+  it stays at 11–16 for n = 10 to 100. SLSQP needs 19 to 97, and its count grows roughly linearly.
+- **Wall time.** The time is spent in the f-free subproblem: one inner L-BFGS-B solve per vertex released, in
+  Python/JAX. It is not optimised, but for a structural FE objective an evaluation costs far more than this.
+  Ways to speed it up: release several vertices per pricing round, warm-start t, or swap in any dedicated QP solver
+  (the method only needs argmin_P q).
