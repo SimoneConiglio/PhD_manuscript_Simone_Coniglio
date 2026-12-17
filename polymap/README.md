@@ -16,7 +16,9 @@ Goal: replace  `min f(x)  s.t.  A x <= b`  (P bounded, nonempty interior) by
 | `problems.py` | analytical problems: HS21, 24, 35, 36, 37, 44, 76, LP-triangle trap, random LP / QP / concave QP / Rosenbrock |
 | `bench.py` | multistart L-BFGS-B benchmark, SLSQP on the original problem as reference |
 | `alpha_study.py` | gap vs. smoothing temperature α |
-| `lift_sqp.py` | `LiftSQP`: limited-memory quasi-Newton with x-space memory, QP subproblems over P solved through the vertex lift |
+| `lift_sqp.py` | `LiftSQP`: limited-memory quasi-Newton with x-space memory, QP subproblems over P solved through the vertex lift (restricted master solved exactly by an active set in the lift's image coordinates, LP pricing by a hot-started HiGHS model) |
+| `sparse_sqp.py` | `SparseSQP`: large-scale version, sparse A, subproblem solved through its bound-constrained dual by a projected quasi-Newton |
+| `panels.py`, `bench_panels.py` | panel-sizing-like family with sparse constraints (n = 4N², up to 10 000 variables), scaling benchmark |
 
 ## Construction (`SmoothRadial`)
 
@@ -242,3 +244,70 @@ It is about level with SLSQP's f-only count (within ±2 everywhere).
   Python/JAX. It is not optimised, but for a structural FE objective an evaluation costs far more than this.
   Ways to speed it up: release several vertices per pricing round, warm-start t, or swap in any dedicated QP solver
   (the method only needs argmin_P q).
+
+## Wall time and large scale (`sparse_sqp.py`, `panels_out.txt`, `scale_sparse_out.txt`)
+
+### Where LiftSQP spent its time
+- **Inner solve.** 92 % of the time was the inner L-BFGS-B on t. The lift maps [0,1]^k onto {λ ≥ 0, Σλ ≤ 1}, so for the
+  quadratic model the restricted master can be solved exactly in λ: an active set on the simplex, warm-started, one new
+  column per pricing round. With this, n = 100 dropped from 45 s to about 1 s.
+- **LP pricing.** This is then the bottleneck. One LP is needed per dimension of the optimal face, with about 90 simplex
+  iterations each, even with a hot-started HiGHS model. So the vertex representation cannot scale to n = 10⁴, where the
+  optimal face has thousands of dimensions.
+
+### Scalable subproblem: the dual
+With H = B⁻¹ = h₀I + UKUᵀ (Woodbury on the compact L-BFGS form), the subproblem
+min gᵀd + ½dᵀBd s.t. A(x+d) ≤ b has a dual with bound constraints only:
+
+  min_{μ≥0} ψ(μ) = ½ rᵀHr + μᵀs,   r = g + Aᵀμ,   ∇ψ = s − A d(μ),   d(μ) = −Hr.
+
+- **Dual solver.** Projected quasi-Newton (Kim–Sra–Dhillon style) with ε-active variables sent to 0, a compact L-BFGS
+  operator in ring buffers, and an exact step along the direction (ψ is quadratic), then projection and Armijo.
+  It is warm-started across outer iterations.
+- **Cost.** One dual iteration costs two or three sparse products plus O(m) vector operations. Memory is
+  O(nnz(A) + n·memory).
+- **Feasibility.** A ratio test keeps A x ≤ b + 1e-10. If the dual error on the active faces cuts the step below 0.9,
+  the dual tolerance is tightened and the step recomputed.
+- **Tried and dropped.** scipy L-BFGS-B on the dual works, but costs 13–45 ms per iteration at m = 22 000–45 000
+  (its Cauchy-point search), against 0.3–0.5 ms for the products. Levenberg–Marquardt Newton-CG was not robust on
+  these degenerate duals (m > n).
+
+### Panel-sizing family (`bench_panels.py`)
+N×N panels, 4 plies each (n = 4N²). Constraints: bounds, smoothness |T_p − T_q| ≤ δ of total thickness between
+neighbours, ply percentages ≥ 15 %, and ±45 balance within 5 %. Objective: convex compliance-like.
+Evaluations to 1e-6, total time, peak memory (tracemalloc; for SLSQP, the dense Jacobian alone).
+
+| n | m | SLSQP calls | SLSQP time | SLSQP mem | SparseSQP evals | time | mem |
+|---|---|---|---|---|---|---|---|
+| 100 | 430 | 21 | 0.08 s | 0.3 MB | 11 | 0.10 s | 0.2 MB |
+| 400 | 1 760 | 43 | 7.3 s | 5.6 MB | 11 | 0.14 s | 0.5 MB |
+| 900 | 3 990 | 53 | 86 s | 29 MB | 11 | 0.43 s | 1.1 MB |
+| 1 600 | 7 120 | – | – | – | 11 | 0.76 s | 2.0 MB |
+| 4 900 | 21 910 | – | – | – | 11 | 1.2 s | 6.2 MB |
+| 10 000 | 44 800 | – | – | – | 11 | 3.1 s | 12.6 MB |
+
+- **Evaluations** do not depend on n.
+- **Memory** is linear in n.
+- **Time** grows roughly linearly: it follows nnz(A) × the number of dual iterations (1 000–2 000 in total per run).
+- **SLSQP** (dense, O(n³)) needs 86 s already at n = 900, and would need ~16 GB of dense Jacobian at n = 10⁴.
+
+### Dense random LP/QP (`bench_scale.py`, 3 starts; m = 3n dense rows plus the box)
+| case | SLSQP | LiftSQP (vertex lift) | SparseSQP |
+|---|---|---|---|
+| LP n=10 / 25 / 50 / 100 | 17 / 33 / 25 / 61 | 3 / 3 / 4 / 4 | 5 / 5 / 5 / 6 |
+| QP n=10 / 25 / 50 / 100 | 19 / 42 / 68 / 97 | 11 / 16 / 14 / 16 | 11 / 15 / 15 / 14 |
+| time at n=100 (LP / QP) | 0.3 / 0.4 s | 0.2 / 1.4 s | 1.2 / 0.8 s |
+
+Here A is dense (nnz = 3n²), which is the worst case for the sparse method.
+
+### What remains of the lift in the fast methods
+In LiftSQP and SparseSQP, f is evaluated only at points x_k + α d. These lie in P, to 1e-10 for SparseSQP. The objective is
+never composed with a map: the remapping has become a way to solve the model subproblem.
+- The vertex lift is exactly that for LiftSQP.
+- SparseSQP replaces it with the dual, because a vertex representation needs one LP per face dimension.
+
+The guarantees still hold:
+- feasible iterates;
+- no spurious stationary points (the stopping test is the KKT condition of the model, and the FW gap is available as a
+  certificate);
+- curvature memory independent of the constraint structure.
