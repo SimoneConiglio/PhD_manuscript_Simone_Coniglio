@@ -97,3 +97,55 @@ Being merely Lipschitz on the boundary is not enough: the map must be C¹ on the
 - **Cost:** 5–50× the evaluations of SLSQP on the original problem.
   The map is meant for solvers or surrogates that only accept bounds (MMA, L-BFGS-B, CMA-ES, Bayesian optimization),
   not to beat SQP on small problems.
+
+## Exact construction without α-continuation (`lazylift.py`)
+
+### Why the radial family cannot be both exact and C¹
+For a map that keeps rays (y ↦ y·S(y)), points on the box boundary must land on ∂P, which forces S = 1/γ_P there.
+But γ_P = max_j g_j·y is kinked across the cones over the ridges of P.
+So an exact map that keeps rays is never C¹ on the boundary.
+Fixing that needs a change of direction with zero derivative across every ridge cone.
+In addition, any exact C¹ map that sends a vertex of P to the interior of a box facet must have a singular
+Jacobian there. If the optimum sits at such a point, L-BFGS-B has to find it through curvature instead of bound
+activity, which costs many evaluations.
+**Design rule: speed needs exactness, C¹, and *face alignment* (faces of P ↔ faces of the box).**
+
+### Face-aligned exact map: lift through the vertices
+x(t) = x₀ + Σ_v λ_v(t)(v − x₀), with λ = φ(t) the simplex homeomorphism and v running over the vertices of P.
+- **Exact and smooth:** onto P, C^∞, open (φ is a homeomorphism; a linear map restricted to a polytope is open).
+- **Face-aligned:** a vertex is a box corner, and a face spanned by vertices S is a box face.
+- **At a constrained optimum the map adds no curvature in the free directions.** The term Σ_v (∇f·(v−x₀)) ∇²λ_v
+  reduces to c·∇²(Σλ) because ∇f ⟂ face, and Σλ ≡ 1 on the active box face.
+- **Lazy evaluation, no vertex enumeration:** coordinate t_v is released only when the LP min_{v∈P} ∇f·v says
+  it lowers f. The LP costs no function evaluations.
+  The run stops when that LP certifies first-order stationarity on the whole of P (Frank–Wolfe gap = 0),
+  so every end point is an exact KKT point.
+
+Variants: `LazyLift` (generators added one at a time), `PreLift` (axis-extreme vertices pre-computed by LP),
+`AnchoredLift` (anchor moved by the radial map: worse, because the radial distortion breaks quasi-Newton).
+
+### Function evaluations against SLSQP
+Medians over 10 starts, first feasible point within 1e-6 of f* (`target_out.txt`).
+SLSQP is counted as f calls + gradient calls; the lift counts one per (f, ∇f) pair.
+
+| problem | SLSQP calls (f only) | LazyLift | PreLift |
+|---|---|---|---|
+| HS21 | 12 (7) | 104 | 156 |
+| HS24 | 8 (4) | 5 | 5 |
+| HS35 | 11 (6) | 28 | 18 |
+| HS36 | 3 (2) | 5 | 12 |
+| HS37 | 18 (10) | 26 | 14 |
+| HS44 | 7 (4) | 7 | 20 |
+| HS76 | 9 (5) | 25 | 37 |
+| LP-tri | 3 (2) | 4 | 5 |
+| LP-n5 | 15 (8) | **3** | 12 |
+| QP-n5 | 3 (2) | 19 | 39 |
+| LP-n10 | 15 (8) | **3** | 34 |
+| QP-n10 | 3 (2) | 53 | 92 |
+
+- **The lift wins when the optimum is at a vertex.** For LPs it takes 3 evaluations against 15.
+- **SLSQP wins when curvature matters.** On QPs and on optima interior to a face it needs 2–12 calls; the lift needs 20–150.
+
+The cause is structural. SQP treats linear constraints exactly, at no cost in evaluations, and keeps the curvature of f.
+Any smooth exact chart is nonlinear somewhere away from the optimum, and the lift is redundant (k ≥ n coordinates),
+so L-BFGS-B must relearn a distorted, higher-dimensional Hessian.
