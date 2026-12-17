@@ -149,3 +149,42 @@ SLSQP is counted as f calls + gradient calls; the lift counts one per (f, ∇f) 
 The cause is structural. SQP treats linear constraints exactly, at no cost in evaluations, and keeps the curvature of f.
 Any smooth exact chart is nonlinear somewhere away from the optimum, and the lift is redundant (k ≥ n coordinates),
 so L-BFGS-B must relearn a distorted, higher-dimensional Hessian.
+
+## Comparison with MMA (`bench_mma.py`, `mma_out.txt`)
+MMA is nlopt `LD_MMA` (Svanberg's CCSA). Medians over 5 starts, evaluations to the first feasible point within 1e-6 of f*,
+with the share of runs that reach it. A median of inf means fewer than half the runs reached it (HS44: local minima).
+
+| problem | MMA on the original (constraints in MMA) | lift + MMA (bounds only) | lift + L-BFGS-B |
+|---|---|---|---|
+| HS21 | 33 | ~23 000 | 103 |
+| HS24 | 6 | 6 | 4 |
+| HS35 | 11 | 101–134 | 29 |
+| HS36 | 22 (80 %) | 5 | 3 |
+| HS37 | 30 | 54–59 | 22 |
+| HS76 | 14 | 107–149 | 32 |
+| LP-tri | 11 | 5 | 3 |
+| LP-n5 | 76 | 5–8 | 3 |
+| QP-n5 | 18 | 59–74 | 29 |
+| LP-n10 | 84 (60 %) | 5–8 | 3 |
+| QP-n10 | 27 | 73–86 | 47 |
+
+## Scaling with the dimension (`bench_scale.py`, `scale_out.txt`)
+Random polytopes, n variables, 3n inequalities plus the box. 3 starts per case; evaluations to 1e-6, with [wall time in s].
+MMA was stopped after 60 s.
+
+| case | SLSQP (f + grad calls) | MMA (original) | lift + L-BFGS-B |
+|---|---|---|---|
+| LP n=10 | 17 [0.0] | 145 [60] | **3** [0.0] |
+| LP n=25 | 33 [0.2] | not reached | **3** [0.0] |
+| LP n=50 | 25 [0.2] | not reached | **3** [0.1] |
+| LP n=100 | 61 [0.3] | not reached | **3** [0.1] |
+| QP n=10 | 19 [0.1] | 33 [0.8] | 81 [0.1] |
+| QP n=25 | 42 [0.2] | 356 [19] | 832 [4] |
+| QP n=50 | 68 [0.4] | not reached | 2061 [8] |
+| QP n=100 | 97 [0.5] | not reached | 4463 [16] |
+
+- **LP-like optima:** the lift needs 3 evaluations at every size.
+- **Convex QP:** the optimum lies inside a face whose dimension grows with n. That face needs dim + 1 vertices, one pricing
+  round each, and each round restarts L-BFGS-B. So the lift's evaluation count grows about like n × (inner solve).
+- **SLSQP:** up to n = 100 its count grows roughly linearly and its time stays under a second.
+  Its O(n³) dense algebra only matters for much larger n.

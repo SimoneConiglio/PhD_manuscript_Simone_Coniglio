@@ -9,7 +9,7 @@ from polymap import normalize_rows
 from problems import hock_schittkowski, random_problems
 from bench import hit_and_run
 from lazylift import PreLift, LazyLift
-NSTART = int(sys.argv[1]) if len(sys.argv) > 1 else 10
+NSTART = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 10
 TARGET = 1e-6
 rng = np.random.default_rng(1)
 probs = [p for p in hock_schittkowski() + random_problems(np.random.default_rng(7)) if p["fstar"] is not None]

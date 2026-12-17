@@ -34,7 +34,8 @@ def phi(t):
 
 
 class LazyLift:
-    def __init__(self, f, A, b, gap_tol=1e-10, master_opts=None):
+    def __init__(self, f, A, b, gap_tol=1e-10, master_opts=None, inner="lbfgsb"):
+        self.inner = inner
         self.f = f
         self.A, self.b = np.asarray(A, float), np.asarray(b, float)
         self.gap_tol = gap_tol
@@ -42,26 +43,63 @@ class LazyLift:
         self.vg = jax.jit(jax.value_and_grad(f))
         self._cache = {}
 
+    def _minimize(self, fun, z0, jac=True, method=None, bounds=None, options=None):
+        """inner bound-constrained solve: L-BFGS-B (scipy) or MMA (nlopt LD_MMA)."""
+        if self.inner == "lbfgsb":
+            return minimize(fun, z0, jac=True, method="L-BFGS-B", bounds=bounds, options=options)
+        import nlopt
+        from types import SimpleNamespace
+        best = {"f": np.inf, "x": np.array(z0, float)}
+        def obj(z, grad):
+            fz, gz = fun(np.array(z))
+            if grad.size:
+                grad[:] = gz
+            if fz < best["f"]:
+                best["f"], best["x"], best["last"] = fz, np.array(z), self.last
+            return fz
+        opt = nlopt.opt(nlopt.LD_MMA, len(z0))
+        opt.set_lower_bounds(np.zeros(len(z0))); opt.set_upper_bounds(np.ones(len(z0)))
+        opt.set_min_objective(obj)
+        opt.set_ftol_rel(1e-14); opt.set_xtol_rel(1e-12); opt.set_maxeval(2000); opt.set_maxtime(60)
+        try:
+            opt.optimize(np.clip(np.array(z0, float), 0, 1))
+        except nlopt.RoundoffLimited:
+            pass
+        if "last" in best:
+            self.last = best["last"]          # avoids a re-evaluation at the returned point
+        return SimpleNamespace(x=best["x"])
+
     def _lp_vertex(self, g):
         r = linprog(g, A_ub=self.A, b_ub=self.b, bounds=[(None, None)] * self.A.shape[1], method="highs-ds")
         return r.x
 
-    def _objective(self, x0, V):
-        """f(x(t)) and its t-gradient, and the x-space gradient kept for pricing."""
-        x0j, Dj = jnp.asarray(x0), jnp.asarray(V - x0)       # rows v - x0
+    @staticmethod
+    @jax.jit
+    def _xt(t, x0, D):
+        return x0 + phi(t) @ D
 
-        def xt(t):
-            return x0j + phi(t) @ Dj
-        xt_j = jax.jit(xt)
-        vjp = jax.jit(lambda t, gx: jax.vjp(xt, t)[1](gx)[0])
+    @staticmethod
+    @jax.jit
+    def _xt_vjp(t, x0, D, gx):
+        return jax.vjp(lambda tt: x0 + phi(tt) @ D, t)[1](gx)[0]
+
+    def _objective(self, x0, V):
+        """f(x(t)) and its t-gradient, and the x-space gradient kept for pricing.
+        Columns are padded to a power of two with zero directions (t = 0 there, exact no-op)
+        so that JAX compiles once per size class instead of once per added vertex."""
+        k = V.shape[0]
+        K = 1 << max(k - 1, 0).bit_length()
+        D = np.zeros((K, len(x0))); D[:k] = V - x0
+        x0j, Dj = jnp.asarray(x0), jnp.asarray(D)
 
         def fun(t):
-            tj = jnp.asarray(t)
-            x = xt_j(tj)
+            tp = np.zeros(K); tp[:k] = t
+            tj = jnp.asarray(tp)
+            x = self._xt(tj, x0j, Dj)
             fx, gx = self.vg(x)
             self.n_eval += 1
             self.last = (np.asarray(x), float(fx), np.asarray(gx), t.copy())
-            return float(fx), np.asarray(vjp(tj, gx))
+            return float(fx), np.asarray(self._xt_vjp(tj, x0j, Dj, gx))[:k]
         return fun
 
     def solve(self, x0):
@@ -83,7 +121,7 @@ class LazyLift:
             else:
                 V = np.vstack([V, v]); t = np.r_[t, 0.0]
             fun = self._objective(x0, V)
-            r = minimize(fun, t, jac=True, method="L-BFGS-B", bounds=[(0, 1)] * len(t), options=self.master_opts)
+            r = self._minimize(fun, t, jac=True, method="L-BFGS-B", bounds=[(0, 1)] * len(t), options=self.master_opts)
             # recover the x-space data of the returned point
             if np.array_equal(self.last[3], r.x):
                 x, fx, gx = self.last[0], self.last[1], self.last[2]
@@ -179,7 +217,7 @@ class AnchoredLift(LazyLift):
             gtol = max(1e-12, min(gtol, 1e-2 * gap))
             fun = self._objective(n, V)
             z0 = np.r_[s, t]
-            r = minimize(fun, z0, jac=True, method="L-BFGS-B", bounds=[(0, 1)] * len(z0),
+            r = self._minimize(fun, z0, jac=True, method="L-BFGS-B", bounds=[(0, 1)] * len(z0),
                          options=dict(maxiter=2000, ftol=1e-15, gtol=gtol))
             if not np.array_equal(self.last[3], r.x):
                 fun(r.x)
@@ -217,7 +255,7 @@ class PreLift(LazyLift):
         x, history = x0, []
         while True:
             fun = self._objective(x0, V)
-            r = minimize(fun, t, jac=True, method="L-BFGS-B", bounds=[(0, 1)] * len(t),
+            r = self._minimize(fun, t, jac=True, method="L-BFGS-B", bounds=[(0, 1)] * len(t),
                          options=dict(maxiter=5000, ftol=1e-15, gtol=1e-11, maxcor=lbfgs_m))
             if not np.array_equal(self.last[3], r.x):
                 fun(r.x)

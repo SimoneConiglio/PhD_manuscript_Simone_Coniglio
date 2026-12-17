@@ -1,0 +1,15 @@
+5 starts; median evaluations until a feasible point within 1e-06 of f*; [share of runs that reach it]
+problem       MMA on original    LazyLift+MMA    PreLift+MMA   LazyLift+LBFGSB
+HS21                33 [100%]    24131 [100%]   22531 [100%]        103 [100%]
+HS24                 6 [100%]        6 [100%]       6 [100%]          4 [100%]
+HS35                11 [100%]      134 [100%]     101 [100%]         29 [100%]
+HS36                22 [ 80%]        5 [100%]       5 [100%]          3 [100%]
+HS37                30 [100%]       59 [100%]      54 [100%]         22 [100%]
+HS44               inf [ 40%]      inf [ 40%]     inf [ 40%]        inf [ 40%]
+HS76                14 [100%]      107 [100%]     135 [100%]         32 [100%]
+LP-tri              11 [100%]        5 [100%]       5 [100%]          3 [100%]
+LP-n5               76 [100%]        5 [100%]       8 [100%]          3 [100%]
+QP-n5               18 [100%]       74 [100%]      61 [100%]         29 [100%]
+LP-n10              84 [ 60%]        5 [100%]       8 [100%]          3 [100%]
+QP-n10              27 [100%]       86 [100%]      73 [100%]         47 [100%]
+total                     inf             inf            inf               inf

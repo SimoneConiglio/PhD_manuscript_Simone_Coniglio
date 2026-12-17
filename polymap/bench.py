@@ -13,7 +13,7 @@ from problems import hock_schittkowski, random_problems
 
 jax.config.update("jax_enable_x64", True)
 rng = np.random.default_rng(1)
-NSTART = int(sys.argv[1]) if len(sys.argv) > 1 else 20
+NSTART = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 20
 ALPHAS = [0.1, 0.03, 0.01, 3e-3, 1e-3, 3e-4, 1e-4, 3e-5, 1e-5, 3e-6, 1e-6]
 
 
